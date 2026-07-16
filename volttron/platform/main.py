@@ -866,8 +866,10 @@ def start_volttron_process(opts):
                               'edit_config_store': {
                                   'identity': '/.*/'
                               }
-                          }, 'modify_rpc_method_allowance',
-                                        'allow_auth_modifications'],
+                          },
+                          'can_manage_platform',
+                          'modify_rpc_method_allowance',
+                          'allow_auth_modifications'],
                           comments='Automatically added by platform on start')
         AuthFile().add(entry, overwrite=True)
 
@@ -1275,6 +1277,7 @@ def setup_auth_service(opts, address, services):
                            'edit_config_store': {
                               'identity': '/.*/'}
                           },
+                          'can_manage_platform',
                           'modify_rpc_method_allowance',
                           'allow_auth_modifications'],
                       comments='Automatically added by platform on start')
