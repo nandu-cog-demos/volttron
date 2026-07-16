@@ -100,6 +100,27 @@ def test_can_get_publickey(volttron_instance):
 
 
 @pytest.mark.control
+def test_control_management_requires_capability(volttron_instance):
+    if not volttron_instance.auth_enabled:
+        pytest.skip("capability enforcement only applies when auth is enabled")
+
+    unprivileged_agent = volttron_instance.build_agent(
+        identity="unprivileged_agent"
+    )
+
+    with pytest.raises(RemoteError) as error:
+        unprivileged_agent.vip.rpc.call(
+            "control", "get_all_agent_publickeys"
+        ).get(timeout=5)
+    assert "requires capabilities" in error.value.message
+
+    publickeys = volttron_instance.dynamic_agent.vip.rpc.call(
+        "control", "get_all_agent_publickeys"
+    ).get(timeout=5)
+    assert isinstance(publickeys, dict)
+
+
+@pytest.mark.control
 def test_prioritize_agent_valid_input(volttron_instance):
     auuid = volttron_instance.install_agent(
         agent_dir=get_examples("ListenerAgent"), start=True

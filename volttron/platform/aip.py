@@ -578,7 +578,10 @@ class AIPplatform:
         capabilities = {'edit_config_store': {'identity': identity}}
 
         if identity == VOLTTRON_CENTRAL_PLATFORM:
-            capabilities = {'edit_config_store': {'identity': '/.*/'}}
+            capabilities = [
+                {'edit_config_store': {'identity': '/.*/'}},
+                'can_manage_platform',
+            ]
 
         entry = AuthEntry(credentials=publickey, user_id=identity,
                           identity=identity,
