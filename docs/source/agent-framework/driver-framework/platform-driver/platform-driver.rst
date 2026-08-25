@@ -118,6 +118,12 @@ All of the following setting are optional and default to `True`.
 * **publish_depth_first** - Enable "depth first" device state publishes for each register on the device for all devices.
 * **publish_breadth_first** - Enable "breadth first" device state publishes for each register on the device for all
   devices.
+* **control_identities** - List of VIP identities allowed to write to devices, revert points or devices, and change
+  global overrides. Defaults to ``platform.actuator``.
+
+Only the actuator may perform device writes, reverts, and override changes by default. Other agents must be listed in
+``control_identities`` or granted the ``can_control_platform_driver`` capability; use ``vctl auth`` to grant the
+capability.
 
 An example platform driver configuration file can be found in the VOLTTRON repository in
 `services/core/PlatformDriverAgent/platform-driver.agent`.

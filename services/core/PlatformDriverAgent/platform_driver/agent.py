@@ -35,13 +35,19 @@ import resource
 from datetime import datetime, timedelta
 import bisect
 import fnmatch
-from volttron.platform import jsonapi
+from volttron.platform import jsonapi, jsonrpc
 from .interfaces import DriverInterfaceError
 from .driver_locks import configure_socket_lock, configure_publish_lock
 
 utils.setup_logging()
 _log = logging.getLogger(__name__)
 __version__ = '4.0'
+
+# Capability required to call the device write/control and override RPC methods.
+DEVICE_CONTROL_CAPABILITY = 'can_control_platform_driver'
+
+# The actuator owns device scheduling and is the documented path for device writes.
+ACTUATOR_IDENTITY = 'platform.actuator'
 
 
 class OverrideError(DriverInterfaceError):
@@ -157,6 +163,7 @@ class PlatformDriverAgent(Agent):
         self._override_devices = set()
         self._override_patterns = None
         self._override_interval_events = {}
+        self._control_identities = {ACTUATOR_IDENTITY}
 
         if scalability_test:
             self.waiting_to_finish = set()
@@ -173,7 +180,8 @@ class PlatformDriverAgent(Agent):
                                "publish_depth_first_all": self.publish_depth_first_all,
                                "publish_breadth_first_all": self.publish_breadth_first_all,
                                "publish_depth_first": self.publish_depth_first,
-                               "publish_breadth_first": self.publish_breadth_first}
+                               "publish_breadth_first": self.publish_breadth_first,
+                               "control_identities": [ACTUATOR_IDENTITY]}
 
         self.vip.config.set_default("config", self.default_config)
         self.vip.config.subscribe(self.configure_main, actions=["NEW", "UPDATE"], pattern="config")
@@ -314,6 +322,16 @@ class PlatformDriverAgent(Agent):
         self.publish_depth_first = bool(config["publish_depth_first"])
         self.publish_breadth_first = bool(config["publish_breadth_first"])
 
+        control_identities = config.get("control_identities", [ACTUATOR_IDENTITY])
+        if isinstance(control_identities, str):
+            control_identities = [control_identities]
+        try:
+            self._control_identities = {str(identity) for identity in control_identities}
+        except TypeError:
+            _log.error("control_identities must be a list of VIP identities, "
+                       "only {} may control devices".format(ACTUATOR_IDENTITY))
+            self._control_identities = {ACTUATOR_IDENTITY}
+
         # Update the publish settings on running devices.
         for driver in self.instances.values():
             driver.update_publish_types(self.publish_depth_first_all,
@@ -419,6 +437,51 @@ class PlatformDriverAgent(Agent):
                 _log.info("Std dev publish time: "+str(stdev))
                 sys.exit(0)
 
+    def _caller_capabilities(self):
+        """Return the capabilities granted to the user issuing the current RPC.
+
+        :return: capabilities of the authenticated caller
+        :rtype: dict
+        """
+        try:
+            user = str(self.vip.rpc.context.vip_message.user)
+        except AttributeError:
+            return {}
+
+        if self.core.messagebus == 'rmq' and '.' in user:
+            # rmq user names are of the format <instance name>.<user>
+            user = user[user.index('.') + 1:]
+
+        return self.vip.auth.get_capabilities(user) or {}
+
+    def _check_control_authorization(self, method_name):
+        """Verify that the caller of a device write/control RPC method is authorized.
+
+        Exported RPC methods are reachable by every agent on the message bus, so device
+        writes, reverts and override changes are restricted to the identities listed in
+        the ``control_identities`` configuration setting (the actuator, which holds the
+        device scheduling locks, by default) and to callers granted the
+        ``can_control_platform_driver`` capability.
+
+        :param method_name: name of the RPC method being authorized
+        :type method_name: str
+        """
+        peer = self.vip.rpc.context.vip_message.peer
+        if isinstance(peer, bytes):
+            peer = peer.decode('utf-8')
+
+        if isinstance(peer, str):
+            if peer in self._control_identities:
+                return
+            if DEVICE_CONTROL_CAPABILITY in self._caller_capabilities():
+                return
+
+        raise jsonrpc.exception_from_json(
+            jsonrpc.UNAUTHORIZED,
+            "method '{}' requires the '{}' capability or an identity listed in the platform "
+            "driver 'control_identities' setting, caller {} is not authorized to control "
+            "devices".format(method_name, DEVICE_CONTROL_CAPABILITY, peer))
+
     @RPC.export
     def get_point(self, path, point_name, **kwargs):
         """RPC method
@@ -447,6 +510,7 @@ class PlatformDriverAgent(Agent):
         :param kwargs: additional arguments for the device
         :type kwargs: arguments pointer
         """
+        self._check_control_authorization('set_point')
         if path in self._override_devices:
             raise OverrideError(
                 "Cannot set point on device {} since global override is set".format(path))
@@ -473,6 +537,7 @@ class PlatformDriverAgent(Agent):
         :param kwargs: additional arguments for the device
         :type kwargs: arguments pointer
         """
+        self._check_control_authorization('set_multiple_points')
         if path in self._override_devices:
             raise OverrideError(
                 "Cannot set point on device {} since global override is set".format(path))
@@ -505,6 +570,7 @@ class PlatformDriverAgent(Agent):
         :param kwargs: additional arguments for the device
         :type kwargs: arguments pointer
         """
+        self._check_control_authorization('revert_point')
         if path in self._override_devices:
             raise OverrideError(
                 "Cannot revert point on device {} since global override is set".format(path))
@@ -522,6 +588,7 @@ class PlatformDriverAgent(Agent):
         :param kwargs: additional arguments for the device
         :type kwargs: arguments pointer
         """
+        self._check_control_authorization('revert_device')
         if path in self._override_devices:
             raise OverrideError(
                 "Cannot revert device {} since global override is set".format(path))
@@ -548,6 +615,7 @@ class PlatformDriverAgent(Agent):
         :param staggered_revert: If this flag is set, reverting of devices will be staggered.
         :type staggered_revert: boolean
         """
+        self._check_control_authorization('set_override_on')
         self._set_override_on(pattern, duration, failsafe_revert, staggered_revert)
 
     def _set_override_on(self, pattern, duration=0.0, failsafe_revert=True, staggered_revert=False,
@@ -605,6 +673,7 @@ class PlatformDriverAgent(Agent):
         :param pattern: Pattern on which override condition has to be removed.
         :type pattern: str
         """
+        self._check_control_authorization('set_override_off')
         return self._set_override_off(pattern)
 
     # Get a list of all the devices with override condition.
@@ -622,6 +691,7 @@ class PlatformDriverAgent(Agent):
 
         Clear all overrides.
         """
+        self._check_control_authorization('clear_overrides')
         # Cancel all pending override timer events
         for pattern, evt in self._override_interval_events.items():
             if evt is not None:

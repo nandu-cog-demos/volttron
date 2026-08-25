@@ -63,7 +63,7 @@ def handle(env, start_response):
 
 @pytest.fixture(scope='module')
 def agent(request, volttron_instance):
-    agent = volttron_instance.build_agent()
+    agent = volttron_instance.build_agent(identity="test_rest_agent")
     # Clean out platform driver configurations.
     capabilities = {'edit_config_store': {'identity': PLATFORM_DRIVER}}
     volttron_instance.add_capabilities(agent.core.publickey, capabilities)
@@ -88,7 +88,9 @@ def agent(request, volttron_instance):
 
     platform_uuid = volttron_instance.install_agent(
         agent_dir=get_services_core("PlatformDriverAgent"),
-        config_file={},
+        config_file={
+            "control_identities": ["test_rest_agent", "platform.actuator"],
+        },
         start=True)
     print("agent id: ", platform_uuid)
     gevent.sleep(2)  # wait for the agent to start and start the devices

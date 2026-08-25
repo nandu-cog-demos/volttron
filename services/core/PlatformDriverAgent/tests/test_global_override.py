@@ -55,6 +55,7 @@ PLATFORM_DRIVER_CONFIG = {
     "publish_depth_first_all": True,
     "publish_depth_first": False,
     "publish_breadth_first": False,
+    "control_identities": ["test_md_agent", "platform.actuator"],
 }
 
 
@@ -69,7 +70,10 @@ def test_agent(volttron_instance):
     gevent.sleep(1)
 
     if volttron_instance.auth_enabled:
-        capabilities = {"edit_config_store": {"identity": PLATFORM_DRIVER}}
+        capabilities = {
+            "edit_config_store": {"identity": PLATFORM_DRIVER},
+            "can_control_platform_driver": None,
+        }
         volttron_instance.add_capabilities(md_agent.core.publickey, capabilities)
 
     # Clean out platform driver configurations

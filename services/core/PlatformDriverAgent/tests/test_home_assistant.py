@@ -86,7 +86,10 @@ def test_set_point(volttron_instance, config_store):
 @pytest.fixture(scope="module")
 def config_store(volttron_instance, platform_driver):
 
-    capabilities = [{"edit_config_store": {"identity": PLATFORM_DRIVER}}]
+    capabilities = [
+        {"edit_config_store": {"identity": PLATFORM_DRIVER}},
+        "can_control_platform_driver",
+    ]
     volttron_instance.add_capabilities(volttron_instance.dynamic_agent.core.publickey, capabilities)
 
     registry_config = "homeassistant_test.json"
@@ -143,6 +146,7 @@ def platform_driver(volttron_instance):
             "publish_breadth_first_all": False,
             "publish_depth_first": False,
             "publish_breadth_first": False,
+            "control_identities": ["dynamic_agent", "platform.actuator"],
         },
         start=True,
     )
