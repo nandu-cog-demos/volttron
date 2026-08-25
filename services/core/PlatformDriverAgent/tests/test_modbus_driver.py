@@ -72,11 +72,14 @@ def agent(request, volttron_instance):
     # Build platform driver agent
     md_agent = volttron_instance.build_agent(identity="test_md_agent")
     gevent.sleep(1)
-    
+
     if volttron_instance.auth_enabled:
-        capabilities = {'edit_config_store': {'identity': PLATFORM_DRIVER}}
+        capabilities = {
+            'edit_config_store': {'identity': PLATFORM_DRIVER},
+            'can_control_platform_driver': None,
+        }
         volttron_instance.add_capabilities(md_agent.core.publickey, capabilities)
-    
+
     # Clean out platform driver configurations
     # wait for it to return before adding new config
     md_agent.vip.rpc.call('config.store',
@@ -101,7 +104,9 @@ def agent(request, volttron_instance):
 
     platform_uuid = volttron_instance.install_agent(
         agent_dir=get_services_core("PlatformDriverAgent"),
-        config_file={},
+        config_file={
+            "control_identities": ["test_md_agent", "platform.actuator"],
+        },
         start=True)
 
     gevent.sleep(10)  # wait for the agent to start and start the devices

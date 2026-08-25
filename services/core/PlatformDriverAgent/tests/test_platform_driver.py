@@ -32,8 +32,10 @@ import pytest
 import json
 import gevent
 import pytest
+from mock import Mock
 
 from volttron.platform import get_services_core
+from volttron.platform import jsonrpc
 from volttron.platform.messaging.health import STATUS_GOOD
 from platform_driver import agent
 from platform_driver.agent import PlatformDriverAgent, OverrideError
@@ -175,9 +177,66 @@ def test_clear_overrides():
         assert len(platform_driver_agent._override_patterns) == 0
 
 
+@pytest.mark.driver_unit
+def test_control_rpc_denies_unauthorized_peer():
+    with get_platform_driver_agent() as platform_driver_agent:
+        platform_driver_agent.vip.rpc.context.vip_message.peer = "attacker_agent"
+
+        with pytest.raises(jsonrpc.Error) as error:
+            platform_driver_agent.set_point("campus/building1/", "SomePoint", 42)
+
+        assert error.value.code == jsonrpc.UNAUTHORIZED
+        platform_driver_agent.instances["campus/building1/"].set_point.assert_not_called()
+
+
+@pytest.mark.driver_unit
+def test_override_control_rpcs_deny_unauthorized_peer():
+    with get_platform_driver_agent(override_patterns={"foobar"}) as platform_driver_agent:
+        platform_driver_agent.vip.rpc.context.vip_message.peer = "attacker_agent"
+
+        with pytest.raises(jsonrpc.Error) as error:
+            platform_driver_agent.set_override_off("foobar")
+        assert error.value.code == jsonrpc.UNAUTHORIZED
+
+        with pytest.raises(jsonrpc.Error) as error:
+            platform_driver_agent.clear_overrides()
+        assert error.value.code == jsonrpc.UNAUTHORIZED
+
+
+@pytest.mark.driver_unit
+def test_control_rpc_allows_actuator_peer():
+    with get_platform_driver_agent() as platform_driver_agent:
+        platform_driver_agent.vip.rpc.context.vip_message.peer = "platform.actuator"
+
+        platform_driver_agent.set_point("campus/building1/", "SomePoint", 42)
+
+        platform_driver_agent.instances["campus/building1/"].set_point.assert_called_once_with(
+            "SomePoint", 42
+        )
+
+
+@pytest.mark.driver_unit
+def test_control_rpc_allows_configured_identity():
+    with get_platform_driver_agent() as platform_driver_agent:
+        platform_driver_agent.configure_main(
+            "config", "NEW", {"control_identities": ["configured_agent"]}
+        )
+        platform_driver_agent.vip.rpc.context.vip_message.peer = "configured_agent"
+
+        platform_driver_agent.set_point("campus/building1/", "SomePoint", 42)
+
+        platform_driver_agent.instances["campus/building1/"].set_point.assert_called_once_with(
+            "SomePoint", 42
+        )
+
+
 class MockedInstance:
-    def revert_all(self):
-        pass
+    def __init__(self):
+        self.set_point = Mock()
+        self.set_multiple_points = Mock()
+        self.revert_point = Mock()
+        self.revert_all = Mock()
+        self.update_publish_types = Mock()
 
 
 @contextlib.contextmanager
@@ -205,6 +264,7 @@ def get_platform_driver_agent(override_patterns: set = set(),
     platform_driver_agent._override_interval_events = override_interval_events
     platform_driver_agent._cancel_override_events_return_value = None
     platform_driver_agent.vip.config.set.return_value = ""
+    platform_driver_agent.vip.rpc.context.vip_message.peer = "platform.actuator"
 
     if patterns is not None:
         platform_driver_agent._override_patterns = patterns
