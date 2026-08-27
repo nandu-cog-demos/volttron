@@ -57,6 +57,7 @@ from volttron.platform.auth.certs import Certs, CertWrapper
 from ..jsonrpc import (json_result,
                        json_validate_request,
                        INVALID_REQUEST,
+                       METHOD_NOT_FOUND,
                        UNHANDLED_EXCEPTION, UNAUTHORIZED,
                        UNAVAILABLE_PLATFORM, INVALID_PARAMS,
                        UNAVAILABLE_AGENT, INTERNAL_ERROR, RemoteError)
@@ -70,6 +71,15 @@ from ...utils import is_ip_private
 from ...utils.rmq_config_params import RMQConfig
 
 _log = logging.getLogger(__name__)
+
+
+# The /gs json-rpc endpoint proxies calls onto the vip bus on behalf of a web
+# user.  Only the (peer, method) pairs listed here may be dispatched so that
+# platform.web cannot be used to call arbitrary methods on arbitrary agents.
+# Deployments that need additional pairs must add them explicitly.
+JSONRPC_ALLOWED_PEER_METHODS = {
+    VOLTTRON_CENTRAL: frozenset(('is_registered', 'get_publickey'))
+}
 
 
 class CouldNotRegister(Exception):
@@ -646,6 +656,9 @@ class PlatformWebService(Agent):
         subsequent request.  The session is tied to the ip address
         of the caller.
 
+        The caller must be an admin and the requested peer/method pair must be
+        present in :py:const:`JSONRPC_ALLOWED_PEER_METHODS`.
+
         :param object env: Environment dictionary for the request.
         :param object data: The JSON-RPC 2.0 method to call.
         :return object: An JSON-RPC 2.0 response.
@@ -673,6 +686,12 @@ class PlatformWebService(Agent):
             if not rpcdata.method:
                 return JsonResponse(jsonapi.dumps(jsonrpc.json_error(
                     'NA', INVALID_REQUEST, 'Invalid rpc data {}'.format(data))))
+            elif not self.jsonrpc_dispatch_allowed(rpcdata.id, rpcdata.method):
+                _log.error("Attempt to dispatch disallowed method {} on peer {} through the "
+                           "jsonrpc endpoint.".format(rpcdata.method, rpcdata.id))
+                return JsonResponse(jsonapi.dumps(jsonrpc.json_error(
+                    rpcdata.id, METHOD_NOT_FOUND,
+                    'Method {} is not available through this endpoint.'.format(rpcdata.method))))
             else:
                 if rpcdata.params:
                     result_or_error = self.vip.rpc(rpcdata.id, rpcdata.method, **rpcdata.params).get()
@@ -730,7 +749,23 @@ class PlatformWebService(Agent):
             _log.error("User attempted to connect with an expired signature.")
             return False
 
+        # Claims are only returned for an access token, any other token (for
+        # example a refresh token) results in an empty claim set.
+        if 'admin' not in (claims or {}).get('groups', ()):
+            _log.error("Non admin user attempted to dispatch an rpc call to the platform.")
+            return False
+
         return True
+
+    @staticmethod
+    def jsonrpc_dispatch_allowed(peer, method):
+        """ Determine whether a peer/method pair may be dispatched onto the bus.
+
+        :param peer: vip identity of the agent the call would be dispatched to
+        :param method: the rpc method that would be called on the peer
+        :return: Boolean
+        """
+        return method in JSONRPC_ALLOWED_PEER_METHODS.get(peer, ())
 
 
 
