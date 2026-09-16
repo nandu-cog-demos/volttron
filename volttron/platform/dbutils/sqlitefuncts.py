@@ -455,10 +455,9 @@ class SqlLiteFuncts(DbDriver):
     def query_topics_by_pattern(self, topic_pattern):
         id_map, name_map = self.get_topic_map()
         _log.debug("Contents of topics table {}".format(list(id_map.keys())))
-        q = "SELECT topic_id, topic_name FROM " + self.topics_table + " WHERE topic_name REGEXP '" + topic_pattern + \
-            "';"
+        q = "SELECT topic_id, topic_name FROM " + self.topics_table + " WHERE topic_name REGEXP ?;"
 
-        rows = self.regex_select(q, None)
+        rows = self.regex_select(q, (topic_pattern,))
         _log.debug("loading topic map from db")
         id_map = dict()
         for t, n in rows:
