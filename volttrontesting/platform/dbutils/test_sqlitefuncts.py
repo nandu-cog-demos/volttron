@@ -381,6 +381,24 @@ def test_query_topics_by_pattern(get_sqlitefuncts, topic_1, topic_2, topic_3, to
 
 @pytest.mark.sqlitefuncts
 @pytest.mark.dbutils
+def test_query_topics_by_pattern_does_not_allow_sql_injection(get_sqlitefuncts):
+    sqlitefuncts, historain_version = get_sqlitefuncts
+    query = (
+        "INSERT INTO topics (topic_name) values ('football');"
+        "INSERT INTO topics (topic_name) values ('foobar');"
+    )
+    query_db(query)
+
+    # Would match every row if the pattern were spliced into the SQL string.
+    injected_pattern = "nomatch' OR '1'='1"
+
+    actual_topics = sqlitefuncts.query_topics_by_pattern(injected_pattern)
+
+    assert actual_topics == {}
+
+
+@pytest.mark.sqlitefuncts
+@pytest.mark.dbutils
 def test_create_aggregate_store(get_sqlitefuncts):
     sqlitefuncts, historain_version = get_sqlitefuncts
     agg_type = "AVG"
@@ -395,7 +413,7 @@ def test_create_aggregate_store(get_sqlitefuncts):
 
     actual_indexes = get_indexes(expected_new_agg_table)
     for idx, val in enumerate(actual_indexes):
-        assert val.startswith(expected_indexes[idx]) 
+        assert val.startswith(expected_indexes[idx])
     # assert actual_indexes == expected_indexes
 
 
