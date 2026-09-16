@@ -14,8 +14,12 @@ import pytest
 import os
 import datetime
 # from dnp3_outstation.agent import Dnp3OutstationAgent
-from services.core.DNP3OutstationAgent.dnp3_outstation_agent.agent import Dnp3Agent as Dnp3OutstationAgent
+from services.core.DNP3OutstationAgent.dnp3_outstation_agent.agent import (
+    DNP3_OUTSTATION_CAPABILITY,
+    Dnp3Agent as Dnp3OutstationAgent,
+)
 from dnp3_python.dnp3station.outstation_new import MyOutStationNew
+from volttron.platform.jsonrpc import RemoteError
 import random
 import subprocess
 import logging
@@ -58,8 +62,15 @@ def test_volttron_instance_fixture(volttron_instance):
 def vip_agent(volttron_instance):
     # build a vip agent
     a = volttron_instance.build_agent()
+    if volttron_instance.auth_enabled:
+        volttron_instance.add_capabilities(a.core.publickey, DNP3_OUTSTATION_CAPABILITY)
     print(a)
     return a
+
+
+@pytest.fixture(scope="module")
+def unauthorized_vip_agent(volttron_instance):
+    return volttron_instance.build_agent()
 
 
 def test_vip_agent_fixture(vip_agent):
@@ -242,3 +253,28 @@ def test_outstation_update_config_with_restart(vip_agent, dnp3_outstation_agent)
     port_new = rs.get("port")
     # print(f"========= port_new {port_new}")
     assert port_new == port_to_set
+
+
+def test_outstation_rpc_requires_capability(unauthorized_vip_agent, dnp3_outstation_agent,
+                                            volttron_instance):
+    if not volttron_instance.auth_enabled:
+        pytest.skip("RPC capability authorization is disabled")
+
+    peer = dnp3_vip_identity
+    for method, args, kwargs in [
+        ("apply_update_analog_input", (1.0, 0), {}),
+        ("update_outstation", (), {"port": 20002}),
+        ("display_outstation_db", (), {}),
+    ]:
+        with pytest.raises(RemoteError) as exc_info:
+            unauthorized_vip_agent.vip.rpc.call(peer, method, *args, **kwargs).get(timeout=5)
+        assert "requires capabilities" in str(exc_info.value)
+
+
+def test_outstation_apply_update_rejects_out_of_range_index(vip_agent, dnp3_outstation_agent):
+    peer = dnp3_vip_identity
+    for index in (10, -1):
+        with pytest.raises(RemoteError):
+            vip_agent.vip.rpc.call(
+                peer, "apply_update_analog_input", 1.0, index
+            ).get(timeout=5)

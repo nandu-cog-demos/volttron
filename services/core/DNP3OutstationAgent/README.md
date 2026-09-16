@@ -13,7 +13,7 @@ layer, and transport layer. Also, DNP3 can be transmitted over a serial bus conn
 
 # Prerequisites
 
-* Python 3.8 + 
+* Python 3.8 +
 
 # Installation
 
@@ -26,14 +26,14 @@ layer, and transport layer. Also, DNP3 can be transmitted over a serial bus conn
     ...
     # Activate the virtual enviornment
     $ source env/bin/activate
-    
+
     # Start the platform
     (volttron) $ ./start-volttron
-    
+
     # Check (installed) agent status
     (volttron) $ vctl status
     UUID AGENT                            IDENTITY              TAG                   STATUS          HEALTH
-    75 listeneragent-3.3                listeneragent-3.3_1   listener                             
+    75 listeneragent-3.3                listeneragent-3.3_1   listener
     2f platform_driveragent-4.0         platform.driver       platform_driver
     ```
 
@@ -66,7 +66,7 @@ layer, and transport layer. Also, DNP3 can be transmitted over a serial bus conn
     --vip-identity dnp3-outstation-agent \
     -f \
     --start
-   
+
     # >>
     Agent 2e37a3bc-4438-4d52-8e05-cb6703cf3760 installed and started [11074]
     ```
@@ -79,7 +79,7 @@ layer, and transport layer. Also, DNP3 can be transmitted over a serial bus conn
     (volttron) $ vctl status
     UUID AGENT                            IDENTITY              TAG                   STATUS          HEALTH
     2e dnp3_outstation_agentagent-0.2.0 dnp3-outstation-agent dnp3-outstation-agent running [11074] GOOD
-    75 listeneragent-3.3                listeneragent-3.3_1   listener                             
+    75 listeneragent-3.3                listeneragent-3.3_1   listener
     2f platform_driveragent-4.0         platform.driver       platform_driver
     ```
 
@@ -106,6 +106,12 @@ Note: as part of the Volttron configuration framework, this file will be added t
 the `$VOLTTRON_HOME/agents/<agent-uuid>/<agent-name>/<agent-name.dist-info>/` as `config`,
 e.g. `~/.volttron/agents/94e54843-4bd4-45d7-9a92-3d18588b5682/dnp3_outstation_agentagent-0.2.0/dnp3_outstation_agentagent-0.2.0.dist-info/config`
 
+# RPC Authorization
+
+Outstation control RPCs require the `dnp3_outstation_control` capability. Grant it
+with `vctl auth add` by adding that capability to the agent's auth entry, or add
+it to the agent's `capabilities` entry in `auth.json`.
+
 # Demonstration
 
 If you don't have a dedicated DNP3 Master to test the DNP3 outstation agent against, you can setup a local DNP3 Master
@@ -123,8 +129,8 @@ to [dnp3demo-Module.md](https://github.com/VOLTTRON/dnp3-python/blob/develop/doc
 
     ```shell
     (volttron)  $ pip list | grep dnp3
-    dnp3-python          0.2.3b2   
-   
+    dnp3-python          0.2.3b2
+
     (volttron) $ dnp3demo
     ms(1676667858612) INFO    manager - Starting thread (0)
     ms(1676667858612) WARN    server - Address already in use
@@ -141,9 +147,9 @@ to [dnp3demo-Module.md](https://github.com/VOLTTRON/dnp3-python/blob/develop/doc
     ====== Outstation update index 2 with 27.730343174887107
     ====== Outstation update index 0 with False
     ====== Outstation update index 1 with True
-    
+
     ...
-    
+
     2023-02-17 15:04:22,839 dnp3demo.data_retrieval_demo    DEBUG   Exiting.
     channel state change: CLOSED
     channel state change: SHUTDOWN
@@ -174,9 +180,9 @@ to [dnp3demo-Module.md](https://github.com/VOLTTRON/dnp3-python/blob/develop/doc
     <dd> - display/polling (outstation) database
     <dc> - display configuration
     =================================================================
-    
+
     ======== Your Input Here: ==(master)======
-    
+
     ```
 
    Note: if the dnp3 agent is not running, you might observe the following output instead
@@ -224,21 +230,21 @@ shown in the "Master Operation MENU" and should be self-explanatory. Here we can
     You chose <ao> - set analog-output point value
     Type in <float> and <index>. Separate with space, then hit ENTER.
     Type 'q', 'quit', 'exit' to main menu.
-    
+
     ======== Your Input Here: ==(master)======
     0.1233 0
     SUCCESS {'AnalogOutputStatus': {0: 0.1233, 1: 0.0, 2: 0.0, 3: 0.0, 4: 0.0, 5: 0.0, 6: 0.0, 7: 0.0, 8: 0.0, 9: 0.0}}
     You chose <ao> - set analog-output point value
     Type in <float> and <index>. Separate with space, then hit ENTER.
     Type 'q', 'quit', 'exit' to main menu.
-    
+
     ======== Your Input Here: ==(master)======
     1.3223 1
     SUCCESS {'AnalogOutputStatus': {0: 0.1233, 1: 1.3223, 2: 0.0, 3: 0.0, 4: 0.0, 5: 0.0, 6: 0.0, 7: 0.0, 8: 0.0, 9: 0.0}}
     You chose <ao> - set analog-output point value
     Type in <float> and <index>. Separate with space, then hit ENTER.
     Type 'q', 'quit', 'exit' to main menu.
-    
+
     ======== Your Input Here: ==(master)======
     q
     ==== Master Operation MENU ==================================
@@ -247,7 +253,7 @@ shown in the "Master Operation MENU" and should be self-explanatory. Here we can
     <dd> - display/polling (outstation) database
     <dc> - display configuration
     =================================================================
-    
+
     ======== Your Input Here: ==(master)======
     dd
     You chose < dd > - display database
@@ -268,7 +274,7 @@ shown in the "Master Operation MENU" and should be self-explanatory. Here we can
    command line using [run_dnp3_outstation_agent_script.py](demo-scripts/run_dnp3_outstation_agent_script.py).
 
     ```shell
-    (volttron) $ python services/core/DNP3OutstationAgent/demo-scripts/run_dnp3_outstation_agent_script.py 
+    (volttron) $ python services/core/DNP3OutstationAgent/demo-scripts/run_dnp3_outstation_agent_script.py
     ...
     2023-02-17 15:58:04,123 volttron.platform.vip.agent.core INFO: Connected to platform: router: a2ae7a58-6ce7-4386-b5eb-71e386075c15 version: 1.0 identity: e91d54f6-d4ff-4fe5-afcb-cf8f360e84af
     2023-02-17 15:58:04,123 volttron.platform.vip.agent.core DEBUG: Running onstart methods.
@@ -278,7 +284,7 @@ shown in the "Master Operation MENU" and should be self-explanatory. Here we can
     <ao> - set analog-output point value
     <bi> - set binary-input point value
     <bo> - set binary-output point value
-    
+
     <dd> - display database
     <di> - display (outstation) info
     <cr> - config then restart outstation
@@ -324,5 +330,5 @@ shown in the "Master Operation MENU" and should be self-explanatory. Here we can
     timeout: 300.0s
     timeout method: signal
     timeout func_only: False
-    collected 40 items                                                
+    collected 40 items
     ```
