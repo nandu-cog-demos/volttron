@@ -19,6 +19,7 @@ from typing import Dict
 _log = logging.getLogger("Dnp3-agent")
 utils.setup_logging()
 __version__ = "0.2.0"
+DNP3_OUTSTATION_CAPABILITY = "dnp3_outstation_control"
 
 _log.level=logging.DEBUG
 _log.addHandler(logging.StreamHandler(sys.stdout))  # Note: redirect stdout from dnp3 lib
@@ -150,6 +151,14 @@ class Dnp3Agent(Agent):
             raise Exception("Configuration cannot be empty.")
         return config
 
+    def _validate_point_index(self, group: str, index: int) -> None:
+        """Reject indexes outside the outstation database for the given point group."""
+        if isinstance(index, bool) or not isinstance(index, int):
+            raise TypeError(f"index {index!r} should be int")
+        points = self.outstation_application.db_handler.db.get(group, {})
+        if index < 0 or index >= len(points):
+            raise IndexError(f"index {index} out of range for {group} (size {len(points)})")
+
     @RPC.export
     def rpc_dummy(self) -> str:
         """
@@ -158,6 +167,7 @@ class Dnp3Agent(Agent):
         return "This is a dummy rpc call"
 
     @RPC.export
+    @RPC.allow(capabilities=DNP3_OUTSTATION_CAPABILITY)
     def reset_outstation(self):
         """update`self._dnp3_outstation_config`, then init a new outstation.
         For post-configuration and immediately take effect.
@@ -174,11 +184,13 @@ class Dnp3Agent(Agent):
             _log.error(e)
 
     @RPC.export
+    @RPC.allow(capabilities=DNP3_OUTSTATION_CAPABILITY)
     def display_outstation_db(self) -> dict:
         """expose db"""
         return self.outstation_application.db_handler.db
 
     @RPC.export
+    @RPC.allow(capabilities=DNP3_OUTSTATION_CAPABILITY)
     def get_outstation_config(self) -> dict:
         """expose get_config"""
         return self.outstation_application.get_config()
@@ -189,19 +201,22 @@ class Dnp3Agent(Agent):
         return self.outstation_application.is_connected
 
     @RPC.export
+    @RPC.allow(capabilities=DNP3_OUTSTATION_CAPABILITY)
     def apply_update_analog_input(self, val: float, index: int) -> dict:
         """public interface to update analog-input point value
         val: float
         index: int, point index
         """
         if not isinstance(val, float):
-            raise f"val of type(val) should be float"
+            raise TypeError(f"val {val!r} should be float")
+        self._validate_point_index("Analog", index)
         self.outstation_application.apply_update(opendnp3.Analog(value=val), index)
         _log.debug(f"Updated outstation analog-input index: {index}, val: {val}")
 
         return self.outstation_application.db_handler.db
 
     @RPC.export
+    @RPC.allow(capabilities=DNP3_OUTSTATION_CAPABILITY)
     def apply_update_analog_output(self, val: float, index: int) -> dict:
         """public interface to update analog-output point value
         val: float
@@ -209,39 +224,45 @@ class Dnp3Agent(Agent):
         """
 
         if not isinstance(val, float):
-            raise f"val of type(val) should be float"
+            raise TypeError(f"val {val!r} should be float")
+        self._validate_point_index("AnalogOutputStatus", index)
         self.outstation_application.apply_update(opendnp3.AnalogOutputStatus(value=val), index)
         _log.debug(f"Updated outstation analog-output index: {index}, val: {val}")
 
         return self.outstation_application.db_handler.db
 
     @RPC.export
+    @RPC.allow(capabilities=DNP3_OUTSTATION_CAPABILITY)
     def apply_update_binary_input(self, val: bool, index: int):
         """public interface to update binary-input point value
         val: bool
         index: int, point index
         """
         if not isinstance(val, bool):
-            raise f"val of type(val) should be bool"
+            raise TypeError(f"val {val!r} should be bool")
+        self._validate_point_index("Binary", index)
         self.outstation_application.apply_update(opendnp3.Binary(value=val), index)
         _log.debug(f"Updated outstation binary-input index: {index}, val: {val}")
 
         return self.outstation_application.db_handler.db
 
     @RPC.export
+    @RPC.allow(capabilities=DNP3_OUTSTATION_CAPABILITY)
     def apply_update_binary_output(self, val: bool, index: int):
         """public interface to update binary-output point value
         val: bool
         index: int, point index
         """
         if not isinstance(val, bool):
-            raise f"val of type(val) should be bool"
+            raise TypeError(f"val {val!r} should be bool")
+        self._validate_point_index("BinaryOutputStatus", index)
         self.outstation_application.apply_update(opendnp3.BinaryOutputStatus(value=val), index)
         _log.debug(f"Updated outstation binary-output index: {index}, val: {val}")
 
         return self.outstation_application.db_handler.db
 
     @RPC.export
+    @RPC.allow(capabilities=DNP3_OUTSTATION_CAPABILITY)
     def update_outstation(self,
                           outstation_ip: str = None,
                           port: int = None,
