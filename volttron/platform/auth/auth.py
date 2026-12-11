@@ -35,6 +35,7 @@ from volttron.platform.agent.utils import create_file_if_missing, get_messagebus
 from volttron.platform.auth.auth_entry import AuthEntry
 from volttron.platform.auth.auth_file import AuthFile
 from volttron.platform.auth.auth_utils import load_user
+from volttron.platform import jsonrpc
 from volttron.platform.jsonrpc import RemoteError
 from volttron.platform.vip.agent import RPC, Agent, Core
 from volttron.platform.vip.agent.errors import Unreachable
@@ -94,6 +95,7 @@ class AuthService(Agent):
             """
             return self.auth_file.auth_data
 
+        @RPC.allow(capabilities="allow_auth_modifications")
         def auth_file_add(entry):
             """
             Wrapper function to add entry to AuthFile
@@ -102,6 +104,7 @@ class AuthService(Agent):
             """
             self.auth_file.add(AuthEntry(**entry))
 
+        @RPC.allow(capabilities="allow_auth_modifications")
         def auth_file_update_by_index(auth_entry, index, is_allow=True):
             """
             Wrapper function to update entry in AuthFile
@@ -111,22 +114,40 @@ class AuthService(Agent):
             self.auth_file.update_by_index(AuthEntry(**auth_entry), index,
                                            is_allow)
 
+        @RPC.allow(capabilities="allow_auth_modifications")
+        def auth_file_remove_by_credentials(credentials, is_allow=True):
+            self.auth_file.remove_by_credentials(credentials, is_allow)
+
+        @RPC.allow(capabilities="allow_auth_modifications")
+        def auth_file_remove_by_index(index, is_allow=True):
+            self.auth_file.remove_by_index(index, is_allow)
+
+        @RPC.allow(capabilities="allow_auth_modifications")
+        def auth_file_remove_by_indices(indices, is_allow=True):
+            self.auth_file.remove_by_indices(indices, is_allow)
+
+        @RPC.allow(capabilities="allow_auth_modifications")
+        def auth_file_set_groups(groups):
+            self.auth_file.set_groups(groups)
+
+        @RPC.allow(capabilities="allow_auth_modifications")
+        def auth_file_set_roles(roles):
+            self.auth_file.set_roles(roles)
+
         self.vip.rpc.export(auth_file_read, "auth_file.read")
         self.vip.rpc.export(self.auth_file.find_by_credentials,
                             "auth_file.find_by_credentials")
         self.vip.rpc.export(auth_file_add, "auth_file.add")
         self.vip.rpc.export(auth_file_update_by_index,
                             "auth_file.update_by_index")
-        self.vip.rpc.export(
-            self.auth_file.remove_by_credentials,
-            "auth_file.remove_by_credentials",
-        )
-        self.vip.rpc.export(self.auth_file.remove_by_index,
+        self.vip.rpc.export(auth_file_remove_by_credentials,
+                            "auth_file.remove_by_credentials")
+        self.vip.rpc.export(auth_file_remove_by_index,
                             "auth_file.remove_by_index")
-        self.vip.rpc.export(self.auth_file.remove_by_indices,
+        self.vip.rpc.export(auth_file_remove_by_indices,
                             "auth_file.remove_by_indices")
-        self.vip.rpc.export(self.auth_file.set_groups, "auth_file.set_groups")
-        self.vip.rpc.export(self.auth_file.set_roles, "auth_file.set_roles")
+        self.vip.rpc.export(auth_file_set_groups, "auth_file.set_groups")
+        self.vip.rpc.export(auth_file_set_roles, "auth_file.set_roles")
 
     @Core.receiver("onsetup")
     def setup_authentication_server(self, sender, **kwargs):
@@ -176,9 +197,19 @@ class AuthService(Agent):
             {rpc_method_name: [allowed_rpc_capability_1, ...]}
         :return: updated_rpc_methods or None
         """
+        caller = str(self.vip.rpc.context.vip_message.user)
+        if get_messagebus() == "rmq":
+            caller = caller[caller.index(".") + 1:]
+        caller_capabilities = self.get_user_to_capabilities().get(caller) or {}
         entries = self.auth_file.read_allow_entries()
         for entry in entries:
             if entry.identity == identity:
+                if caller != entry.user_id and \
+                        "allow_auth_modifications" not in caller_capabilities:
+                    raise jsonrpc.exception_from_json(
+                        jsonrpc.UNAUTHORIZED,
+                        f"User {caller} is not authorized to update rpc "
+                        f"authorizations for {identity}")
                 updated_rpc_methods = {}
                 # Only update auth_file if changed
                 is_updated = False
@@ -288,6 +319,7 @@ class AuthService(Agent):
                                 _log.error(f"Method {method} does not exist.")
 
     @RPC.export
+    @RPC.allow(capabilities="allow_auth_modifications")
     def add_rpc_authorizations(self, identity, method, authorizations):
         """
         Adds authorizations to method in auth entry in auth file.
@@ -320,6 +352,7 @@ class AuthService(Agent):
         return
 
     @RPC.export
+    @RPC.allow(capabilities="allow_auth_modifications")
     def delete_rpc_authorizations(self, identity, method,
                                   denied_authorizations):
         """

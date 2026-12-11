@@ -288,6 +288,9 @@ class RPC(SubsystemBase):
         """
 
         def checked_method(*args, **kwargs):
+            if not hasattr(self._owner.vip, "auth"):
+                # Authentication is disabled for this platform.
+                return method(*args, **kwargs)
             user = str(self.context.vip_message.user)
             if self._message_bus == "rmq":
                 # remove platform instance name. rmq user names are of the format <instance name>.<user>
@@ -510,7 +513,9 @@ class RPC(SubsystemBase):
 
     @dualmethod
     def export(self, method, name=None):
-        self._exports[name or method.__name__] = method
+        caps = annotations(method, set, "rpc.allow_capabilities")
+        self._exports[name or method.__name__] = (
+            self._add_auth_check(method, caps) if caps else method)
         return method
 
     @export.classmethod

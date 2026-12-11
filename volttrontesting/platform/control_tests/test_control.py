@@ -233,3 +233,91 @@ setup(
         gevent.sleep(1)
         wait_time += 1
     assert crashed and restarted
+
+
+_MANAGEMENT_CALLS = [
+    ("start_agent", ("not-a-real-uuid",)),
+    ("stop_agent", ("not-a-real-uuid",)),
+    ("restart_agent", ("not-a-real-uuid",)),
+    ("remove_agent", ("not-a-real-uuid",)),
+    ("tag_agent", ("not-a-real-uuid", "tag")),
+    ("prioritize_agent", ("not-a-real-uuid", "50")),
+    ("clear_status", ()),
+    ("get_all_agent_publickeys", ()),
+    ("install_agent", ("evil.whl", "no-channel", "evil", None, None, False)),
+    ("install_agent_rmq", ("evil", "evil.whl", "topic", False, "response")),
+]
+
+
+@pytest.mark.control
+@pytest.mark.parametrize("method, args", _MANAGEMENT_CALLS)
+def test_control_management_requires_capability(volttron_instance, method, args):
+    if not volttron_instance.auth_enabled:
+        pytest.skip("capabilities are only enforced when auth is enabled")
+
+    unprivileged = volttron_instance.build_agent(identity="unprivileged_control_caller")
+    try:
+        with pytest.raises(RemoteError) as error:
+            unprivileged.vip.rpc.call("control", method, *args).get(timeout=10)
+        assert "requires capabilities" in error.value.message
+        assert "can_manage_platform" in error.value.message
+    finally:
+        unprivileged.core.stop()
+
+
+@pytest.mark.control
+def test_control_management_allowed_with_capability(volttron_instance):
+    if not volttron_instance.auth_enabled:
+        pytest.skip("capabilities are only enforced when auth is enabled")
+
+    privileged = volttron_instance.build_agent(
+        identity="privileged_control_caller",
+        capabilities={"can_manage_platform": None})
+    try:
+        publickeys = privileged.vip.rpc.call("control", "get_all_agent_publickeys").get(timeout=10)
+        assert isinstance(publickeys, dict)
+    finally:
+        privileged.core.stop()
+
+
+@pytest.mark.control
+def test_control_destructive_methods_require_capability():
+    from volttron.platform.control.control import ControlService
+    from volttron.platform.vip.agent.decorators import annotations
+
+    for name in ("start_agent", "stop_agent", "restart_agent", "shutdown",
+                 "stop_platform", "tag_agent", "remove_agent",
+                 "prioritize_agent", "clear_status", "install_agent",
+                 "install_agent_rmq", "get_all_agent_publickeys"):
+        caps = annotations(getattr(ControlService, name), set, "rpc.allow_capabilities")
+        assert "can_manage_platform" in caps, name
+
+
+@pytest.mark.control
+@pytest.mark.parametrize("identity, expected", [
+    ("platform.agent", {"can_manage_platform"}),
+    ("volttron.central", {"manage_vc_platform", "allow_auth_modifications"}),
+])
+def test_vc_agents_are_granted_required_capabilities(monkeypatch, identity, expected):
+    from unittest import mock
+    from volttron.platform import aip
+    from volttron.platform.keystore import KeyStore
+
+    auth_file = mock.Mock()
+    monkeypatch.setattr(aip, "AuthFile", lambda: auth_file)
+    aip.AIPplatform._authorize_agent_keys(None, "uuid", identity, KeyStore.generate_keypair_dict()["public"])
+    entry = auth_file.add.call_args[0][0]
+    assert expected.issubset(set(entry.capabilities))
+
+
+@pytest.mark.control
+def test_other_agents_are_not_granted_management_capabilities(monkeypatch):
+    from unittest import mock
+    from volttron.platform import aip
+    from volttron.platform.keystore import KeyStore
+
+    auth_file = mock.Mock()
+    monkeypatch.setattr(aip, "AuthFile", lambda: auth_file)
+    aip.AIPplatform._authorize_agent_keys(None, "uuid", "some.agent", KeyStore.generate_keypair_dict()["public"])
+    capabilities = set(auth_file.add.call_args[0][0].capabilities)
+    assert not capabilities & {"can_manage_platform", "manage_vc_platform", "allow_auth_modifications"}

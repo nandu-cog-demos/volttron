@@ -779,7 +779,8 @@ class PlatformWrapper:
                     authfile.add(entry)
 
                     identity = "dynamic_agent"
-                    capabilities = dict(edit_config_store=dict(identity="/.*/"), allow_auth_modifications=None)
+                    capabilities = dict(edit_config_store=dict(identity="/.*/"), allow_auth_modifications=None,
+                                        can_manage_platform=None)
                     # Lets cheat a little because this is a wrapper and add the dynamic agent in here as well
                     ks = KeyStore(KeyStore.get_agent_keystore_path(identity))
                     entry = AuthEntry(credentials=encode_key(decode_key(ks.public)),
@@ -969,7 +970,11 @@ class PlatformWrapper:
             # Use dynamic_agent so we can look and see the agent with peerlist.
             if not setupmode:
                 gevent.sleep(5)
-                self.dynamic_agent = self.build_agent(identity="dynamic_agent")
+                self.dynamic_agent = self.build_agent(
+                    identity="dynamic_agent",
+                    capabilities=dict(edit_config_store=dict(identity="/.*/"),
+                                      allow_auth_modifications=None,
+                                      can_manage_platform=None))
                 assert self.dynamic_agent is not None
                 assert isinstance(self.dynamic_agent, Agent)
                 # has_control = False
