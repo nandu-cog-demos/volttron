@@ -31,20 +31,28 @@ class LockError(Exception):
     pass
 
 
+def authorization_error(agent, env) -> Union[Response, None]:
+    """Return an error Response unless the request carries a valid access token with the 'vui' group claim."""
+    from volttron.platform.web import get_bearer
+    try:
+        claims = agent.get_user_claims(get_bearer(env))
+    except Exception as e:
+        _log.warning(f"Unauthorized user attempted to connect to {env.get('PATH_INFO')}. Caught Exception: {e}")
+        return Response(json.dumps({'error': 'Not Authorized'}), 401, content_type='app/json')
+
+    # Only allow only users with API permissions:
+    if 'vui' not in ((claims or {}).get('groups') or []):
+        _log.warning(f"Unauthorized user attempted to connect with 'vui' claim to {env.get('PATH_INFO')}.")
+        return Response(json.dumps({'error': 'Not Authorized'}), 403, content_type='app/json')
+    return None
+
+
 def endpoint(func):
     @functools.wraps(func)
     def verify_and_dispatch(self, env, data):
-        from volttron.platform.web import get_bearer
-        try:
-            claims = self._agent.get_user_claims(get_bearer(env))
-        except Exception as e:
-            _log.warning(f"Unauthorized user attempted to connect to {env.get('PATH_INFO')}. Caught Exception: {e}")
-            return Response(json.dumps({'error': 'Not Authorized'}), 401, content_type='app/json')
-
-        # Only allow only users with API permissions:
-        if 'vui' not in claims.get('groups'):
-            _log.warning(f"Unauthorized user attempted to connect with 'vui' claim to {env.get('PATH_INFO')}.")
-            return Response(json.dumps({'error': 'Not Authorized'}), 403, content_type='app/json')
+        error_response = authorization_error(self._agent, env)
+        if error_response:
+            return error_response
 
         # Dispatch endpoint:
         try:
@@ -733,13 +741,14 @@ class VUIEndpoints:
                             status=501, content_type='text/plain')
 
     def handle_platforms_pubsub(self, env: dict, start_response, data: dict):
-        from volttron.platform.web import get_bearer  # TODO: Is this necessary, with bearer imported in decorator?
+        # Not wrapped by @endpoint because the websocket upgrade needs start_response.
+        from volttron.platform.web import get_bearer
+        error_response = authorization_error(self._agent, env)
+        if error_response:
+            return error_response
         path_info = env.get('PATH_INFO')
         request_method = env.get("REQUEST_METHOD")
         query_params = url_decode(env['QUERY_STRING'])
-        _log.debug('VUI.handle_platforms_pubsub -- env is: ')
-        _log.debug({k: str(v) for k, v in env.items()})
-        _log.debug(f'HTTP_AUTHORIZATION is: {env["HTTP_AUTHORIZATION"]}')
         access_token = get_bearer(env)
 
         no_topic = re.match('^/vui/platforms/([^/]+)/pubsub/?$', path_info)

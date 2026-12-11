@@ -965,9 +965,61 @@ def test_handle_platforms_devices_delete_response(mock_platform_web_service, top
                     assert "value_check_error" not in keys
 
 
-def test_handle_platforms_pubsub(mock_platform_web_service):
-    pass
-# TODO: handle_platforms_pubsub
+PUBSUB_REJECTED_CALLERS = [
+    pytest.param({}, None, '401', id='no-token'),
+    pytest.param({'HTTP_AUTHORIZATION': 'BEARER foo'}, Exception('Invalid token'), '401', id='invalid-token'),
+    pytest.param({'HTTP_AUTHORIZATION': 'BEARER foo'}, {}, '403', id='refresh-token'),
+    pytest.param({'HTTP_AUTHORIZATION': 'BEARER foo'}, {'groups': ['admin']}, '403', id='no-vui-group'),
+]
+
+
+def _pubsub_endpoints(mock_platform_web_service, claims):
+    def get_user_claims(bearer):
+        if isinstance(claims, Exception):
+            raise claims
+        return claims
+    mock_platform_web_service.get_user_claims = get_user_claims
+    vui_endpoints = VUIEndpoints(mock_platform_web_service)
+    vui_endpoints.pubsub_manager = MagicMock()
+    vui_endpoints.pubsub_manager.publish.return_value = 1
+    return vui_endpoints
+
+
+@pytest.mark.parametrize('headers, claims, status', PUBSUB_REJECTED_CALLERS)
+def test_handle_platforms_pubsub_publish_rejects_unauthorized(mock_platform_web_service, headers, claims, status):
+    env = get_test_web_env('/vui/platforms/my_instance_name/pubsub/devices/campus/building', method='PUT',
+                           **headers)
+    vui_endpoints = _pubsub_endpoints(mock_platform_web_service, claims)
+    response = vui_endpoints.handle_platforms_pubsub(env, MagicMock(), {'message': 'spoofed', 'headers': {}})
+    check_response_codes(response, status)
+    vui_endpoints.pubsub_manager.publish.assert_not_called()
+
+
+@pytest.mark.parametrize('headers, claims, status', PUBSUB_REJECTED_CALLERS)
+def test_handle_platforms_pubsub_subscribe_rejects_unauthorized(mock_platform_web_service, headers, claims, status):
+    env = get_test_web_env('/vui/platforms/my_instance_name/pubsub/devices', method='GET', **headers)
+    vui_endpoints = _pubsub_endpoints(mock_platform_web_service, claims)
+    response = vui_endpoints.handle_platforms_pubsub(env, MagicMock(), {})
+    check_response_codes(response, status)
+    vui_endpoints.pubsub_manager.open_subscription_socket.assert_not_called()
+    vui_endpoints.pubsub_manager.get_socket_routes.assert_not_called()
+
+
+def test_handle_platforms_pubsub_publish_allows_vui_user(mock_platform_web_service):
+    env = get_test_web_env('/vui/platforms/my_instance_name/pubsub/devices/campus/building', method='PUT',
+                           HTTP_AUTHORIZATION='BEARER foo')
+    vui_endpoints = _pubsub_endpoints(mock_platform_web_service, {'groups': ['vui']})
+    response = vui_endpoints.handle_platforms_pubsub(env, MagicMock(), {'message': 'hello', 'headers': {}})
+    check_response_codes(response, '200')
+    vui_endpoints.pubsub_manager.publish.assert_called_once_with('devices/campus/building', {}, 'hello')
+
+
+def test_handle_platforms_pubsub_subscribe_allows_vui_user(mock_platform_web_service):
+    env = get_test_web_env('/vui/platforms/my_instance_name/pubsub/devices', method='GET',
+                           HTTP_AUTHORIZATION='BEARER foo')
+    vui_endpoints = _pubsub_endpoints(mock_platform_web_service, {'groups': ['vui']})
+    vui_endpoints.handle_platforms_pubsub(env, MagicMock(), {})
+    vui_endpoints.pubsub_manager.open_subscription_socket.assert_called_once_with('foo', 'devices')
 
 
 HISTORIAN_TOPIC_LIST = ['Campus/Building1/Fake1/SampleBool1', 'Campus/Building1/Fake1/EKG',
