@@ -1140,23 +1140,27 @@ class VolttronCentralPlatform(Agent):
             agent_csv = fileargs.get('csv', None)
             agent_json = fileargs.get('json', None)
             agent_st = fileargs.get('st', 5)
-            if 'local' in fileargs:
-                path = fileargs['file_name']
-            else:
-                path = os.path.join(tmpdir, fileargs['file_name'])
+            file_name = fileargs.get('file_name')
+            if not isinstance(file_name, str) or not file_name or \
+                    file_name != os.path.basename(file_name) or \
+                    '/' in file_name or '\\' in file_name or '..' in file_name:
+                raise ValueError('Invalid file_name for agent install.')
+            path = os.path.realpath(os.path.join(tmpdir, file_name))
+            if os.path.dirname(path) != os.path.realpath(tmpdir):
+                raise ValueError('Invalid file_name for agent install.')
 
-                base64_sep = 'base64,'
-                if base64_sep not in fileargs['file']:
-                    raise Exception('File must be base64 encoded.')
+            base64_sep = 'base64,'
+            if base64_sep not in fileargs['file']:
+                raise Exception('File must be base64 encoded.')
 
-                # The start of the string representing the file is right
-                # after base64,
-                with open(path, 'wb') as fout:
-                    fout.write(
-                        base64.decodebytes(
-                            fileargs['file'].split(base64_sep)[1].encode('utf-8')
-                        )
+            # The start of the string representing the file is right
+            # after base64,
+            with open(path, 'wb') as fout:
+                fout.write(
+                    base64.decodebytes(
+                        fileargs['file'].split(base64_sep)[1].encode('utf-8')
                     )
+                )
             opts = Namespace(connection=self._vc_connection,
                              install_path=path,
                              vip_identity=vip_identity,

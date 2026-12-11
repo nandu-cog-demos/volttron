@@ -41,7 +41,7 @@ from gevent import subprocess
 from gevent.subprocess import PIPE
 from wheel.tool import unpack
 
-from volttron.platform.agent.known_identities import VOLTTRON_CENTRAL_PLATFORM
+from volttron.platform.agent.known_identities import VOLTTRON_CENTRAL, VOLTTRON_CENTRAL_PLATFORM
 from volttron.platform.agent.utils import get_fq_identity, is_secure_mode
 # Can't use zmq.utils.jsonapi because it is missing the load() method.
 from volttron.platform import jsonapi
@@ -578,7 +578,12 @@ class AIPplatform:
         capabilities = {'edit_config_store': {'identity': identity}}
 
         if identity == VOLTTRON_CENTRAL_PLATFORM:
-            capabilities = {'edit_config_store': {'identity': '/.*/'}}
+            capabilities = {'edit_config_store': {'identity': '/.*/'},
+                            'can_manage_platform': None}
+        elif identity == VOLTTRON_CENTRAL:
+            capabilities = {'edit_config_store': {'identity': identity},
+                            'allow_auth_modifications': None,
+                            'manage_vc_platform': None}
 
         entry = AuthEntry(credentials=publickey, user_id=identity,
                           identity=identity,

@@ -867,7 +867,8 @@ def start_volttron_process(opts):
                                   'identity': '/.*/'
                               }
                           }, 'modify_rpc_method_allowance',
-                                        'allow_auth_modifications'],
+                                        'allow_auth_modifications',
+                                        'can_manage_platform'],
                           comments='Automatically added by platform on start')
         AuthFile().add(entry, overwrite=True)
 
@@ -1276,7 +1277,8 @@ def setup_auth_service(opts, address, services):
                               'identity': '/.*/'}
                           },
                           'modify_rpc_method_allowance',
-                          'allow_auth_modifications'],
+                          'allow_auth_modifications',
+                          'can_manage_platform'],
                       comments='Automatically added by platform on start')
     AuthFile().add(entry, overwrite=True)
 
@@ -1290,7 +1292,7 @@ def setup_auth_service(opts, address, services):
     entry = AuthEntry(credentials=encode_key(decode_key(ks_masterweb.public)),
                       user_id=PLATFORM_WEB,
                       identity=PLATFORM_WEB,
-                      capabilities=['allow_auth_modifications'],
+                      capabilities=['allow_auth_modifications', 'can_manage_platform'],
                       comments='Automatically added by platform on start')
     AuthFile().add(entry, overwrite=True)
 
